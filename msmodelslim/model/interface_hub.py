@@ -69,7 +69,15 @@ from msmodelslim.core.quantization_algorithm.quarot import (
 )
 from msmodelslim.core.quantization_algorithm.trainable_linear_quant.interface import TLQBlockDataInterface
 from msmodelslim.core.quantization_algorithm.oscar import OscarInterface
-from msmodelslim.core.train.protocol import ITrainModelLoader
+
+
+def __getattr__(name: str):
+    if name == "ITrainModelLoader":
+        from msmodelslim.core.train.protocol import ITrainModelLoader
+
+        globals()[name] = ITrainModelLoader
+        return ITrainModelLoader
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class ModelInfoInterface(nami, atmi): ...
@@ -95,8 +103,6 @@ __all__ = [
     'IModel',  # Necessary, including model_type, model_path, trust_remote_code, etc.
     # app interface
     'ModelInfoInterface',  # For Naive Quantization, get model info from model.
-    # train interface
-    'ITrainModelLoader',  # For CoreTrainer tokenizer / model loading.
     # analysis_method interface
     'AttentionAnalysisInterface',  # For Attention Analysis (attn_mse); required when using attn_mse metric.
     'MSEModelWiseAnalysisInterface',  # For mse_model_wise sensitive layer analysis block I/O; optional.
@@ -137,6 +143,4 @@ __all__ = [
     # save interface
     'AscendV1SaveInterface',  # For AscendV1 save.
     'AscendV1GlobalModelDtypeInterface',  # For global model torch dtype (e.g. Saver deq_scale int64).
-    # train interface
-    'ITrainModelLoader',  # For CoreTrainer tokenizer / model loading.
 ]

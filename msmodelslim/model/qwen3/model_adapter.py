@@ -49,7 +49,6 @@ from ..interface_hub import (
     FA3QuantAdapterInterface,
     FA3QuantPlaceHolder,
     FlatQuantInterface,
-    ITrainModelLoader,
     PRQuantInterface,
 )
 
@@ -78,7 +77,6 @@ class Qwen3ModelAdapter(  # pylint: disable=too-many-ancestors
     AWQInterface,
     FakeQuantInferenceInterface,
     FA3QuantAdapterInterface,
-    ITrainModelLoader,
     PRQuantInterface,
 ):
     def get_flatquant_subgraph(self) -> List[Dict[str, object]]:  # pylint: disable=arguments-differ

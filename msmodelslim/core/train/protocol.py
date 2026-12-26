@@ -17,7 +17,7 @@ See the Mulan PSL v2 for more details.
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from typing import Protocol, runtime_checkable
 
 from torch import nn
 from transformers import PreTrainedTokenizerBase
@@ -25,14 +25,14 @@ from transformers import PreTrainedTokenizerBase
 from msmodelslim.utils.exception import UnsupportedError
 
 
-class ITrainModelLoader(ABC):
+@runtime_checkable
+class ITrainModelLoader(Protocol):
     """任务无关的训练资源加载协议：tokenizer 与可训练模型。
 
     由模型 adapter 实现；``CoreTrainer`` 通过本接口加载资源。
     QAT 专属行为（如 ``use_cache=False``、算法注入）不属于本协议。
     """
 
-    @abstractmethod
     def load_tokenizer_for_train(self, model_max_length: int) -> PreTrainedTokenizerBase:
         """按训练配置的 ``model_max_length`` 加载 tokenizer。"""
         raise UnsupportedError(
@@ -40,7 +40,6 @@ class ITrainModelLoader(ABC):
             action="Please implement load_tokenizer_for_train on the model adapter.",
         )
 
-    @abstractmethod
     def load_model_for_train(self) -> nn.Module:
         """加载可训练模型（不含 ``device_map``，设备放置由 Accelerate 负责）。"""
         raise UnsupportedError(
