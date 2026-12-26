@@ -24,6 +24,10 @@ VAE_DIR = "vae"
 MODEL_INDEX_FILE = "model_index.json"
 TRANSFORMER_CONFIG_FILE = "config.json"
 
+# Bundle 多专家名。须与实践 YAML 的 spec.per_expert 键一致。
+EXPERT_DIT = "dit"
+EXPERT_TEXT_ENCODER = "text_encoder"
+
 # diffusers 侧类名（model_index.json / transformer/config.json 的 _class_name）
 TRANSFORMER_CLASS_NAME = "QwenImage21Transformer2DModel"
 PIPELINE_CLASS_NAME = "QwenImage21Pipeline"

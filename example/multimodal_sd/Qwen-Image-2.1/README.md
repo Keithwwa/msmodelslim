@@ -1,142 +1,89 @@
 # Qwen-Image-2.1量化使用说明
 
-## Qwen-Image-2.1模型介绍
-
-[Qwen-Image-2.1](https://github.com/QwenLM/Qwen-Image-2.1)是阿里巴巴通义千问团队的图像生成模型，同时支持文生图与图生图。权重根目录按组件拆分：
-
-- `transformer/`：DiT，类名为`QwenImage21Transformer2DModel`，单专家
-- `text_encoder/`：文本编码器，对应`Qwen3-VL-8B-Instruct`
-- `vae/`：VAE
-
-DiT与Text encoder使用不同的模型适配器和最佳实践，需要分别量化。`--model_type Qwen-Image-2.1`只会在`lab_practice/qwen_image_2_1/`中命中`verified_model_types`含`Qwen-Image-2.1`的DiT配置，不会选中Text encoder配置。
+[Qwen-Image-2.1](https://github.com/QwenLM/Qwen-Image-2.1)支持文生图和图生图。使用`--model_type Qwen-Image-2.1`时，工具依次量化DiT和文本编码器（Text Encoder），将两个组件的量化权重导出到同一个Hugging Face模型目录。VAE等其他组件保留原始权重。
 
 ## 使用前准备
 
-- 安装msModelSlim工具，详情请参见《[msModelSlim工具安装指南](../../../docs/zh/install_guide/install_guide.md)》。
-- 浮点推理环境与依赖请参考[MindIE-SD Qwen-Image-2.1推理说明](https://gitcode.com/Ascend/MindIE-SD/blob/dev/examples/qwen-image-2.1/infer.md)，量化前请先保证浮点推理可以跑通。
-- DiT依赖`diffusers >= 0.42.0`，且需能导入`QwenImage21Transformer2DModel`。若使用源码树中的diffusers，将其加入`PYTHONPATH`，例如`export PYTHONPATH=/path/to/diffusers:$PYTHONPATH`。
-- Text encoder走`qwen3_vl`适配器，依赖`transformers==4.57.1`。
-- 单卡量化。DiT逐层处理，请在单卡显存不低于64G的环境下执行。
+1. 按照《[msModelSlim工具安装指南](../../../docs/zh/install_guide/install_guide.md)》安装工具。Qwen-Image-2.1使用[config.ini](../../../config/config.ini)中`qwen_image_2_1`的推荐版本，确保能从`diffusers`导入DiT模型类。
 
-## 支持的模型版本与量化策略
+   ```bash
+   python -m pip install "transformers==5.19.0" "diffusers==0.42.0"
+   python -c "from diffusers import QwenImage21Transformer2DModel"
+   ```
 
-| 组件 | 模型版本 | 量化方案 | 一键匹配 | 量化命令 |
-|------|----------|----------|----------|----------|
-| **DiT** | Qwen-Image-2.1 | W8A8F8（MXFP8） | ✅ `--quant_type w8a8f8` | [DiT W8A8F8](#qwen-image-21-dit-w8a8f8) |
-| **Text encoder** | Qwen3-VL-8B-Instruct | W8A8（MXFP8） | 需`--config`指定 | [Text encoder W8A8](#qwen-image-21-text-encoder-w8a8) |
+2. 参考[MindIE-SD推理说明](https://gitcode.com/Ascend/MindIE-SD/blob/dev/examples/qwen-image-2.1/infer.md)验证浮点模型。联合动态量化时请保留完整的原模型目录，包括推理所需的配置文件和未量化组件。
+3. 在模型目录之外准备独立的空输出目录。联合动态量化会在输出目录中暂存权重、复制原模型并重建组件目录，请为中间文件和模型副本预留磁盘空间。**不要将输入和输出指向同一目录，也不要让它们相互包含。**
 
-**说明：**
+## 一键联合动态量化
 
-- ✅ 表示该方案可由`--model_type Qwen-Image-2.1`与对应`--quant_type`自动匹配到最佳实践。
-- DiT实践协议为`multimodal_sd_modelslim_v1`，保存器为`mindie_format_saver`。已验证环境标签为MindIE SD + Ascend_950。
-- Text encoder实践协议为`multimodal_vlm_modelslim_v1`，保存器为`ascendv1_saver`。
-- 当前DiT适配器只支持data-free量化。配置里`dump_config.enable_dump`必须为`false`。
-
-## 量化命令
-
-### <span id="qwen-image-21-dit-w8a8f8">DiT W8A8F8</span>
-
-权重与激活均为per-block、对称、MinMax的MXFP8。实践标签`fa_quant: true`，因此一键量化类型是`w8a8f8`。`--quant_type w8a8`匹配不到这份配置。F8由推理引擎侧执行动态量化，量化配置不需要再对FA做额外处理，因此`process`只有`linear_quant`，不包含`fa3_quant`处理器。
-
-`--model_path`传包含`transformer/`的权重根目录。
-
-#### 方式一：使用quant_type一键量化
+`--model_path`必须指向同时包含`transformer/`和`text_encoder/`的模型根目录。请指定`--quant_type w8a8f8`匹配联合动态量化方案。省略该参数时，框架按`w8a8`查找，无法直接匹配此方案。
 
 ```bash
 msmodelslim quant \
-    --model_path /path/to/Qwen-Image-2.1 \
-    --save_path /path/to/qwen_image_2_1_dit_w8a8 \
-    --device npu \
     --model_type Qwen-Image-2.1 \
+    --model_path /path/to/Qwen-Image-2.1 \
+    --save_path /path/to/quantized/Qwen-Image-2.1 \
     --quant_type w8a8f8 \
-    --trust_remote_code true
+    --device npu --device_id 0
 ```
 
-#### 方式二：使用`--config`指定配置文件
+- 两个组件在同一张NPU上逐层量化。省略`--device_id`时使用0号卡，指定多张卡时使用第一张。
+- SD公共流程可能提示`Device indices will be ignored`。Qwen-Image-2.1适配器会在加载权重前单独读取卡号。例如，指定`--device_id 4`时，可通过日志`Qwen-Image-2.1 bundle using npu:4 for both components.`确认选卡结果。
+- 如需显式指定[联合动态量化配置](../../../lab_practice/qwen_image_2_1/qwen_image_2_1_bundle_w8a8_mxfp8.yaml)，请在仓库根目录执行上述命令，将`--quant_type w8a8f8`替换为`--config lab_practice/qwen_image_2_1/qwen_image_2_1_bundle_w8a8_mxfp8.yaml`。该参数与`--quant_type`互斥，详见[msmodelslim quant参数列表](../../../docs/zh/api_reference/cli/msmodelslim_quant.md#3-参数列表)。
+- 旧配置中的`spec.model_adapter.bundle`开关已移除。迁移时请改用联合动态量化配置并传入完整模型根目录。
 
-```bash
-msmodelslim quant \
-    --model_path /path/to/Qwen-Image-2.1 \
-    --save_path /path/to/qwen_image_2_1_dit_w8a8 \
-    --device npu \
-    --model_type Qwen-Image-2.1 \
-    --config lab_practice/qwen_image_2_1/qwen_image_2_1_dit_w8a8_mxfp8.yaml \
-    --trust_remote_code true
+## 联合动态量化配置
+
+[多模态生成量化协议](../../../docs/zh/api_reference/config/quant/multimodal_sd_modelslim_v1.md)通过`spec.per_expert`分别设置两个组件的处理器。两者均采用[linear_quant](../../../docs/zh/api_reference/config/processor/linear_quant.md)对权重和激活做分块对称MXFP8量化。
+
+| 组件 | 权重目录 | 量化范围 |
+| --- | --- | --- |
+| `dit` | `transformer/` | Transformer块中注意力的Q、K、V和输出投影，以及图像MLP的投影层、门控层和输出层 |
+| `text_encoder` | `text_encoder/` | 线性层，排除`model.visual.*`和`lm_head` |
+
+- `spec.multimodal_sd_config.dump_config.enable_dump`设为`false`。两个组件均无需校准前向，SD流程仍会读取`spec.dataset`指向的[qwen_image_2_1数据集](../../../lab_calib/qwen_image_2_1/index.jsonl)。
+- `spec.save`使用[ascendv1_saver](../../../docs/zh/api_reference/config/format/ascendv1_saver.md)保存两个组件的中间权重。
+
+## 检查联合动态量化结果
+
+文本编码器完成AscendV1保存后，工具将两个组件的量化权重映射回输出目录下的`transformer/`和`text_encoder/`。下面以DiT权重分为2个文件、文本编码器权重分为4个文件的模型为例，列出推理所需的主要目录和文件。
+
+```text
+Qwen-Image-2.1/
+├── model_index.json
+├── processor/
+│   ├── added_tokens.json
+│   ├── chat_template.jinja
+│   ├── merges.txt
+│   ├── preprocessor_config.json
+│   ├── special_tokens_map.json
+│   ├── tokenizer.json
+│   ├── tokenizer_config.json
+│   ├── video_preprocessor_config.json
+│   └── vocab.json
+├── scheduler/
+│   └── scheduler_config.json
+├── text_encoder/
+│   ├── config.json
+│   ├── generation_config.json
+│   ├── model-00001-of-00004.safetensors
+│   ├── model-00002-of-00004.safetensors
+│   ├── model-00003-of-00004.safetensors
+│   ├── model-00004-of-00004.safetensors
+│   ├── model.safetensors.index.json
+│   └── quant_model_description.json
+├── transformer/
+│   ├── config.json
+│   ├── diffusion_pytorch_model-00001-of-00002.safetensors
+│   ├── diffusion_pytorch_model-00002-of-00002.safetensors
+│   ├── diffusion_pytorch_model.safetensors.index.json
+│   └── quant_model_description.json
+└── vae/
+    ├── config.json
+    └── diffusion_pytorch_model.safetensors
 ```
 
-配置文件：[qwen_image_2_1_dit_w8a8_mxfp8.yaml](../../../lab_practice/qwen_image_2_1/qwen_image_2_1_dit_w8a8_mxfp8.yaml)。
-
-### <span id="qwen-image-21-text-encoder-w8a8">Text encoder W8A8</span>
-
-对除`model.visual.*`与`lm_head`以外的线性层做per-block、对称、MinMax的MXFP8 W8A8。`--model_path`传权重根目录下的`text_encoder/`，`--model_type`为`Qwen3-VL-8B-Instruct`，并且必须带`--config`。
-
-```bash
-msmodelslim quant \
-    --model_path /path/to/Qwen-Image-2.1/text_encoder \
-    --save_path /path/to/qwen_image_2_1_text_encoder_w8a8 \
-    --device npu \
-    --model_type Qwen3-VL-8B-Instruct \
-    --config lab_practice/qwen_image_2_1/qwen_image_2_1_text_encoder_w8a8_mxfp8.yaml \
-    --trust_remote_code true
-```
-
-配置文件：[qwen_image_2_1_text_encoder_w8a8_mxfp8.yaml](../../../lab_practice/qwen_image_2_1/qwen_image_2_1_text_encoder_w8a8_mxfp8.yaml)。
-
-### 参数说明
-
-一键量化参数说明见《msmodelslim quant命令行API文档》中[参数列表](../../../docs/zh/api_reference/cli/msmodelslim_quant.md#3-参数列表)章节。
-
-| 参数 | 含义 | 是否可选 | 说明 |
-|------|------|----------|------|
-| model_path | 浮点权重目录 | 必选 | DiT：含`transformer/config.json`的根目录。Text encoder：`text_encoder/`目录 |
-| save_path | 量化权重保存路径 | 必选 | 字符串 |
-| device | 量化设备 | 可选 | `npu`或`cpu` |
-| model_type | 模型名称 | 必选 | DiT为`Qwen-Image-2.1`；Text encoder为`Qwen3-VL-8B-Instruct`。大小写敏感 |
-| quant_type | 量化类型 | 与config二选一 | DiT W8A8F8使用`w8a8f8` |
-| config | 配置文件路径 | 与quant_type二选一 | yaml。Text encoder必须指定 |
-| trust_remote_code | 是否信任自定义代码 | 可选 | 布尔值，默认false。仅在权重带自定义代码且来源可信时设为true |
-
-## 配置文件说明
-
-### DiT
-
-可以参考[qwen_image_2_1_dit_w8a8_mxfp8.yaml](../../../lab_practice/qwen_image_2_1/qwen_image_2_1_dit_w8a8_mxfp8.yaml)。
-
-- **metadata.label**：`w_bit` / `a_bit`为8，`fa_quant: true`，对应`--quant_type w8a8f8`。
-- **process.linear_quant**：量化transformer blocks中的线性层。
-- **dataset**：`qwen_image_2_1`，校准文本见[lab_calib/qwen_image_2_1/index.jsonl](../../../lab_calib/qwen_image_2_1/index.jsonl)。`enable_dump: false`时不会加载这些样本。
-- **save**：`mindie_format_saver`，`part_file_size: 0`表示不分片。
-- **multimodal_sd_config.dump_config.enable_dump**：保持`false`。
-- **multimodal_sd_config.inference_config**：`height`、`width`、`num_inference_steps`必须大于0。
-
-### Text encoder
-
-可以参考[qwen_image_2_1_text_encoder_w8a8_mxfp8.yaml](../../../lab_practice/qwen_image_2_1/qwen_image_2_1_text_encoder_w8a8_mxfp8.yaml)。
-
-- **apiversion**：`multimodal_vlm_modelslim_v1`。
-- **include / exclude**：`*`，并排除`model.visual.*`与`lm_head`。
-- **save**：`ascendv1_saver`。
-- **dataset**：`calibImages`，`default_text`为`Describe this image in detail.`
-
-协议说明见《[multimodal_sd_modelslim_v1配置说明](../../../docs/zh/api_reference/config/quant/multimodal_sd_modelslim_v1.md)》与《[multimodal_vlm_modelslim_v1配置说明](../../../docs/zh/api_reference/config/quant/multimodal_vlm_modelslim_v1.md)》。
-
-## FAQ
-
-**现象：`--model_type Qwen-Image-2.1`没有量化Text encoder。**
-
-这是当前匹配规则。DiT与Text encoder分两次执行。Text encoder使用本节的独立命令，`--model_path`指向`text_encoder/`。
-
-**现象：导入失败，提示找不到`QwenImage21Transformer2DModel`。**
-
-安装或指定`diffusers >= 0.42.0`，并确认浮点推理使用的是同一份diffusers。
-
-**现象：开启`enable_dump: true`后报`ToDoError`。**
-
-Qwen-Image-2.1的DiT适配器只实现data-free量化。将`dump_config.enable_dump`设为`false`。
-
-## 附录
-
-- [Qwen-Image](https://github.com/QwenLM/Qwen-Image)
-- 《[multimodal_sd_modelslim_v1配置说明](../../../docs/zh/api_reference/config/quant/multimodal_sd_modelslim_v1.md)》
-- 《[multimodal_vlm_modelslim_v1配置说明](../../../docs/zh/api_reference/config/quant/multimodal_vlm_modelslim_v1.md)》
-- 《[多卡量化并行](../../../docs/zh/knowledge_base/parallel/README.md)》
+- 工具保留原模型的分片文件名，更新索引中的权重映射和总大小。如果原模型使用单文件权重，输出文件分别为`transformer/diffusion_pytorch_model.safetensors`和`text_encoder/model.safetensors`，无需分片索引。
+- 工具按原模型的张量名称对齐量化权重及其缩放参数，用原始权重补齐未量化的张量。两个组件各有一份`quant_model_description.json`。
+- `model_index.json`、`processor/`、`scheduler/`和`vae/`从原模型直接复制。其中`processor/`包含分词器和预处理配置，`scheduler/`包含调度器配置，VAE保留原始权重。
+- 导出成功后会清理临时目录`dit/`和`.hf_mapped_staging/`。如果只看到中间产物，请检查两个组件是否都通过`ascendv1_saver`保存成功，并查看文本编码器保存阶段的日志。

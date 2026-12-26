@@ -23,6 +23,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, Generator, List, Tuple
 
 import torch
+from diffusers import QwenImage21Transformer2DModel
 from pydantic import BaseModel, ConfigDict
 from torch import nn, distributed as dist
 
@@ -33,17 +34,15 @@ except ImportError:  # pragma: no cover
 
 from msmodelslim.core.base.protocol import ProcessRequest
 from msmodelslim.core.const import DeviceType
-from msmodelslim.infra.dataset_loader.vlm_dataset_loader import VlmCalibSample
 from msmodelslim.model.base import BaseModelAdapter
 from msmodelslim.model.common.layer_wise_forward import (
     TransformersForwardBreak,
     generated_decoder_layer_visit_func_with_keyword,
 )
 from msmodelslim.utils.cache import to_device
-from msmodelslim.utils.exception import InvalidModelError, SchemaValidateError, ToDoError
+from msmodelslim.utils.exception import InvalidModelError, SchemaValidateError
 from msmodelslim.utils.logging import get_logger, logger_setter
 
-from ..interface_hub import ModelInfoInterface, MultimodalPipelineInterface
 from .constants import (
     DEFAULT_HEIGHT,
     DEFAULT_NUM_IMAGES_PER_PROMPT,
@@ -54,7 +53,6 @@ from .constants import (
     DEFAULT_TRUE_CFG_SCALE,
     DEFAULT_USE_KV_CACHE,
     DEFAULT_WIDTH,
-    MODEL_PEDIGREE,
     TASK_TYPE,
     TRANSFORMER_BLOCK_KEYWORD,
     TRANSFORMER_BLOCKS_ATTR,
@@ -66,63 +64,37 @@ from .constants import (
 _DTYPE_MAP = {"bfloat16": torch.bfloat16, "float32": torch.float32}
 
 
+class QwenImage21InferenceConfig(BaseModel):
+    """inference_config 白名单（extra=forbid，避免 YAML 拼写错误被静默忽略）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    height: int | None = DEFAULT_HEIGHT
+    width: int | None = DEFAULT_WIDTH
+    num_inference_steps: int | None = DEFAULT_NUM_INFERENCE_STEPS
+    true_cfg_scale: float | None = DEFAULT_TRUE_CFG_SCALE
+    neg_prompt: str | None = None
+    seed: int | None = DEFAULT_SEED
+    num_images_per_prompt: int | None = DEFAULT_NUM_IMAGES_PER_PROMPT
+    output_resolution: int | None = DEFAULT_OUTPUT_RESOLUTION
+    use_kv_cache: bool | None = DEFAULT_USE_KV_CACHE
+    torch_dtype: Literal["bfloat16", "float32"] | None = DEFAULT_TORCH_DTYPE
+
+
 # Qwen-Image-2.1 DiT 适配器。
 # 主干为 diffusers 的 QwenImage21Transformer2DModel。block 以关键字调用，
 # 返回单个 hidden_states，逐层前向时只改写 kwargs["hidden_states"]。
 @logger_setter()
-class QwenImage21ModelAdapter(
-    BaseModelAdapter,
-    ModelInfoInterface,
-    MultimodalPipelineInterface,
-):
-    class QwenImage21InferenceConfig(BaseModel):
-        """inference_config 白名单（extra=forbid，避免 YAML 拼写错误被静默忽略）。"""
-
-        model_config = ConfigDict(extra="forbid")
-
-        height: int | None = DEFAULT_HEIGHT
-        width: int | None = DEFAULT_WIDTH
-        num_inference_steps: int | None = DEFAULT_NUM_INFERENCE_STEPS
-        true_cfg_scale: float | None = DEFAULT_TRUE_CFG_SCALE
-        neg_prompt: str | None = None
-        seed: int | None = DEFAULT_SEED
-        num_images_per_prompt: int | None = DEFAULT_NUM_IMAGES_PER_PROMPT
-        output_resolution: int | None = DEFAULT_OUTPUT_RESOLUTION
-        use_kv_cache: bool | None = DEFAULT_USE_KV_CACHE
-        torch_dtype: Literal["bfloat16", "float32"] | None = DEFAULT_TORCH_DTYPE
+class QwenImage21DiTAdapter(BaseModelAdapter):
+    """DiT component of the Qwen-Image-2.1 bundle."""
 
     def __init__(self, model_type: str, model_path: Path, trust_remote_code: bool = False):
         super().__init__(model_type, model_path, trust_remote_code)
         self.transformer = None
-        self.model_args = SimpleNamespace(**self.QwenImage21InferenceConfig().model_dump())
+        self.model_args = SimpleNamespace(**QwenImage21InferenceConfig().model_dump())
 
-    def validate_calib_samples(self, samples: List[VlmCalibSample]) -> List[VlmCalibSample]:
-        """Qwen-Image-2.1 同时支持 T2I 与 I2I：text 必填，image 可选。"""
-        for idx, sample in enumerate(samples):
-            if not isinstance(sample.text, str) or not sample.text.strip():
-                raise SchemaValidateError(
-                    f"qwen_image_2_1 sample[{idx}] requires non-empty text",
-                    action="Provide text in dataset entries (index.jsonl / VlmCalibSample.text).",
-                )
-        return samples
-
-    def handle_dataset(self, dataset: Any, device: DeviceType = DeviceType.NPU) -> List[Any]:
-        """校验 VlmCalibSample。None 返回空列表，已是 tensor 列表则透传。"""
-        _ = device
-        if dataset is None:
-            return []
-        if isinstance(dataset, VlmCalibSample):
-            return self.validate_calib_samples([dataset])
-        if isinstance(dataset, list) and dataset and isinstance(dataset[0], VlmCalibSample):
-            return self.validate_calib_samples(dataset)
-        if not isinstance(dataset, list):
-            raise SchemaValidateError("handle_dataset expects dataset to be a list, got %s" % type(dataset).__name__)
-        return dataset
-
-    def init_model(self, device: DeviceType = DeviceType.NPU) -> Dict[str, nn.Module]:
-        _ = device
-        self._load_transformer()
-        return {"": self.transformer}
+    def init_model(self, device: DeviceType = DeviceType.NPU) -> nn.Module:
+        return self._load_transformer()
 
     def generate_model_forward(
         self,
@@ -175,20 +147,9 @@ class QwenImage21ModelAdapter(
     def enable_kv_cache(self, model: nn.Module, need_kv_cache: bool) -> None:
         _ = (model, need_kv_cache)
 
-    def get_expert_adapter(self, expert_name: str):
-        if expert_name == "":
-            return self
-        raise InvalidModelError(
-            f"Expert sub-adapter not found for {expert_name!r}.",
-            action="Qwen-Image-2.1 has a single DiT expert; init_model returns {'': transformer}.",
-        )
-
-    def get_inference_config_class(self):
-        return self.QwenImage21InferenceConfig
-
     def configure_runtime(self, inference_config: QwenImage21InferenceConfig) -> None:
         values = inference_config.model_dump(exclude_none=True)
-        merged = self.QwenImage21InferenceConfig().model_dump()
+        merged = QwenImage21InferenceConfig().model_dump()
         merged.update(values)
 
         if merged["num_inference_steps"] is not None and merged["num_inference_steps"] <= 0:
@@ -200,37 +161,6 @@ class QwenImage21ModelAdapter(
 
         self.model_args = SimpleNamespace(**merged)
         self.model_args.task_config = TASK_TYPE
-
-    def _calib_data_when_dump_disabled(self, models: Dict[str, nn.Module]) -> Dict[str, Any]:
-        get_logger().info("enable_dump=False in config, skipping calibration data load/dump")
-        return {expert_name: None for expert_name in models}
-
-    def prepare_calib_data(
-        self,
-        models: Dict[str, nn.Module],
-        dump_config: Any,
-        save_path: Path,
-        dataset: Any,
-        inference_config: Any,
-    ) -> Dict[str, Any]:
-        if dump_config is None or not getattr(dump_config, "enable_dump", False):
-            return self._calib_data_when_dump_disabled(models)
-
-        _ = (save_path, dataset, inference_config)
-        raise ToDoError(
-            "enable_dump=True is not implemented for Qwen-Image-2.1.",
-            action="Set multimodal_sd_config.dump_config.enable_dump=False. "
-            "This DiT adapter only supports data-free quantization.",
-        )
-
-    def inference_dump_calib_data(self, dataset: Any = None, inference_config: Any = None) -> None:
-        """enable_dump=True 的浮点推理落盘。Qwen-Image-2.1 不实现该路径。"""
-        _ = (dataset, inference_config)
-        raise ToDoError(
-            "inference_dump_calib_data is not implemented for Qwen-Image-2.1.",
-            action="Set multimodal_sd_config.dump_config.enable_dump=False. "
-            "This DiT adapter only supports data-free quantization.",
-        )
 
     def quantization_context(self):
         @contextmanager
@@ -328,42 +258,16 @@ class QwenImage21ModelAdapter(
             )
         return transformer_blocks
 
-    def _check_import_dependency(self) -> None:
-        try:
-            import diffusers  # noqa: F401
-            from diffusers import QwenImage21Transformer2DModel  # noqa: F401
-        except ImportError as exc:
-            raise ImportError(
-                "Failed to import QwenImage21Transformer2DModel from diffusers. "
-                "Qwen-Image-2.1 requires diffusers >= 0.42.0. Please make sure the original float inference "
-                "runs, and prepend the diffusers source tree to the Python search path. "
-                "e.g. export PYTHONPATH=/path/to/diffusers:$PYTHONPATH"
-            ) from exc
-
-    def _validate_model_path(self) -> Path:
-        model_path = Path(self.model_path)
-        if not model_path.is_dir():
-            raise InvalidModelError(
-                f"model_path {model_path} is not a directory",
-                action="Pass the Qwen-Image-2.1 root directory that contains transformer/, text_encoder/, vae/.",
-            )
-        transformer_dir = model_path.joinpath(TRANSFORMER_DIR)
-        if not transformer_dir.joinpath(TRANSFORMER_CONFIG_FILE).is_file():
-            raise InvalidModelError(
-                f"{transformer_dir} does not contain {TRANSFORMER_CONFIG_FILE}",
-                action="Ensure the weight directory holds the DiT subfolder 'transformer/'.",
-            )
-        return model_path
-
     def _load_transformer(self) -> nn.Module:
         if self.transformer is not None:
             return self.transformer
 
-        self._check_import_dependency()
-        model_path = self._validate_model_path()
-        transformer_dir = model_path.joinpath(TRANSFORMER_DIR)
-
-        from diffusers import QwenImage21Transformer2DModel
+        transformer_dir = Path(self.model_path) / TRANSFORMER_DIR
+        if not (transformer_dir / TRANSFORMER_CONFIG_FILE).is_file():
+            raise InvalidModelError(
+                f"{transformer_dir} does not contain {TRANSFORMER_CONFIG_FILE}",
+                action="Pass the original Qwen-Image-2.1 model root.",
+            )
 
         get_logger().info("Loading %s from %s", TRANSFORMER_CLASS_NAME, transformer_dir)
         transformer = QwenImage21Transformer2DModel.from_pretrained(
@@ -376,9 +280,3 @@ class QwenImage21ModelAdapter(
         transformer.requires_grad_(False)
         self.transformer = transformer
         return transformer
-
-    def get_model_type(self) -> str:
-        return self.model_type
-
-    def get_model_pedigree(self) -> str:
-        return MODEL_PEDIGREE

@@ -1666,10 +1666,11 @@ msmodelslim quant --model_path ${MODEL_PATH} --save_path ${SAVE_PATH} --device n
       <td>√(一键量化)</td>
     </tr>
     <tr>
-      <td>Qwen-Image-2.1</td>
-      <td>transformers==4.57.1, diffusers&gt;=0.42.0</td>
+      <td><a href="../../../../example/multimodal_sd/Qwen-Image-2.1/README.md">Qwen-Image-2.1</a></td>
+      <td>transformers==5.19.0, diffusers==0.42.0</td>
       <td>-</td>
-      <td>√(一键量化，DiT W8A8F8)</td>
+      <td>√(一键量化，DiT与文本编码器联合动态量化)</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

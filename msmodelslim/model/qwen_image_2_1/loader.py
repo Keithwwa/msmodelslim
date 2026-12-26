@@ -20,4 +20,4 @@ from msmodelslim.model.plugin_factory.base_loader import BaseModelAdapterLoader
 
 
 class QwenImage21AdapterLoader(BaseModelAdapterLoader):
-    ADAPTER_CLASS_PATH = "msmodelslim.model.qwen_image_2_1.model_adapter:QwenImage21ModelAdapter"
+    ADAPTER_CLASS_PATH = "msmodelslim.model.qwen_image_2_1.bundle_adapter:QwenImage21BundleModelAdapter"

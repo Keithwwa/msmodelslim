@@ -40,7 +40,7 @@
 - Qwen-Image-Edit-2509相关环境配置参考[MindIE/Qwen-Image-Edit-2509](https://modelers.cn/models/MindIE/Qwen-Image-Edit-2509)
   - 参考 [Qwen-Image-Edit-2509 readme](https://modelers.cn/models/MindIE/Qwen-Image-Edit-2509/blob/main/README.md) 安装浮点模型的环境依赖，并确保浮点推理能正常运行
 - Qwen-Image-2.1相关环境配置参考[MindIE-SD Qwen-Image-2.1](https://gitcode.com/Ascend/MindIE-SD/blob/dev/examples/qwen-image-2.1/infer.md)
-  - 参考 [Qwen-Image-2.1 推理说明](https://gitcode.com/Ascend/MindIE-SD/blob/dev/examples/qwen-image-2.1/infer.md) 安装浮点模型的环境依赖，并确保浮点推理能正常运行
+  - 量化环境推荐使用`transformers==5.19.0`和`diffusers==0.42.0`，请先确认浮点推理能正常运行。
 
 ## 支持的模型版本与量化策略
 
@@ -59,7 +59,7 @@ MiniMax-H3 W4A4分组件混合量化的配置、校准数据和命令见[MiniMax
 | **Wan2.2** | Wan2.2-T2V-A14B | [Wan2.2-T2V-A14B](https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B) | | | | ✅ | | | ✅ | | | [FA3+W4A4动态量化](#wan22-fa3w4a4动态量化) |
 | **MiniMax-H3** | MiniMax-H3 | [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) | ✅ | | | ✅ | | | ✅ | | ✅ | [W4A4分组件量化](#minimax-h3-分组件量化) |
 | **Qwen-Image-Edit** | Qwen-Image-Edit-2509 | [Qwen-Image-Edit-2509](https://huggingface.co/Qwen/Qwen-Image-Edit-2509) | ✅ | | | ✅ | | |✅ | | | [W8A8F8动态量化](#qwen-image-edit-2509-w8a8f8动态量化) / [W4A4F4动态量化](#qwen-image-edit-2509-w4a4f4动态量化) |
-| **Qwen-Image-2.1** | Qwen-Image-2.1 | [Qwen-Image-2.1](https://github.com/QwenLM/Qwen-Image-2.1) | ✅ | | | | | | | | | [W8A8F8动态量化](#qwen-image-21-dit-w8a8f8)|
+| **Qwen-Image-2.1** | Qwen-Image-2.1 | [Qwen-Image-2.1](https://github.com/QwenLM/Qwen-Image-2.1) | ✅ | | | | | | | | | [W8A8F8动态量化](#qwen-image-21) |
 
 **说明：**
 
@@ -144,6 +144,6 @@ MiniMax-H3 W4A4分组件混合量化的配置、校准数据和命令见[MiniMax
 
 请参考《[Qwen Image Edit 量化使用说明](./QwenImageEdit/README.md)》
 
-### <span id="qwen-image-21-dit-w8a8f8">Qwen-Image-2.1 W8A8F8 动态量化</span>
+### <span id="qwen-image-21">Qwen-Image-2.1量化</span>
 
-请参考《[Qwen-Image-2.1 量化使用说明](./Qwen-Image-2.1/README.md)》
+使用`--model_type Qwen-Image-2.1 --quant_type w8a8f8`[联合动态量化DiT和文本编码器](./Qwen-Image-2.1/README.md#一键联合动态量化)。传入完整模型根目录即可按原模型的Hugging Face目录结构导出。
