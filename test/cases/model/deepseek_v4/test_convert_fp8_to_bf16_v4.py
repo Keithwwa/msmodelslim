@@ -176,13 +176,19 @@ class TestConvertFP8ToBF16V4(unittest.TestCase):
         fake_scale = torch.full((1, 1), 0.25, dtype=torch.float32)
         expected_output = torch.full((2, 2), 1.0, dtype=torch.bfloat16)
 
+        # scale 按 shard 批量读取：一个 shard 只开一次 safe_open
+        fake_handle = unittest.mock.MagicMock()
+        fake_handle.get_tensor.return_value = fake_scale
+        fake_handle.__enter__.return_value = fake_handle
+
         with (
-            patch.object(mod, 'get_inv_tensor', return_value=fake_scale) as mock_get_tensor,
+            patch.object(mod, 'safe_open', return_value=fake_handle) as mock_open,
             patch.object(mod, 'decode_fp4', return_value=expected_output) as mock_decode,
         ):
             mod.dequant_state_dict('', state_dict, 'ignored', {'linear': 'chunk.safetensors'})
 
-        mock_get_tensor.assert_called_once_with('linear', 'ignored', {'linear': 'chunk.safetensors'})
+        mock_open.assert_called_once()
+        fake_handle.get_tensor.assert_called_once_with('linear.scale')
         mock_decode.assert_called_once_with(original_weight, fake_scale.to(original_weight.device))
         self.assertTrue(torch.equal(state_dict['linear.weight'], expected_output))
 
@@ -191,9 +197,9 @@ class TestConvertFP8ToBF16V4(unittest.TestCase):
         original_weight = torch.randn(2, 2, dtype=torch.float32)
         state_dict = {'other.weight': original_weight.clone()}
 
-        with patch.object(mod, 'get_inv_tensor') as mock_get_tensor, patch.object(mod, 'decode_fp4') as mock_decode:
+        with patch.object(mod, 'safe_open') as mock_open, patch.object(mod, 'decode_fp4') as mock_decode:
             mod.dequant_state_dict('', state_dict, 'ignored', {'linear': 'chunk.safetensors'})
 
-        mock_get_tensor.assert_not_called()
+        mock_open.assert_not_called()
         mock_decode.assert_not_called()
         self.assertTrue(torch.equal(state_dict['other.weight'], original_weight))

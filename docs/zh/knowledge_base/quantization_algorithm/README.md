@@ -48,6 +48,7 @@ msModelSlim 支持多种先进的量化算法，涵盖了从离群值抑制到�
 | **Ceil_X** | 权重量化 | ceil + 可配置除数计算 shared exponent | MXFP4 大值截断抑制 | [Ceil_X 词条](ceil_x/term_ceil_x.md) | [Ceil_X 使用指南](ceil_x/usage_ceil_x.md) |
 | **DualScale** | 权重量化 | 两级粒度递进缩放，缓解异常通道 | W4A4 等低比特场景 | [DualScale 词条](dual_scale/term_dual_scale.md) | [DualScale 使用指南](dual_scale/usage_dual_scale.md) |
 | **PRQuant** | 置换残差量化 | 通道缩放、通道置换与离线权重残差补偿 | | [PRQuant 词条](prquant/term_prquant.md) | [PRQuant 使用指南](prquant/usage_prquant.md) |
+| **VPTQ** | 向量后训练量化 | tile 共享码本 + 行归一 + Hessian 加权误差反馈 | 大语言模型 MoE 专家的 W2A8 极低比特压缩 | [VPTQ 词条](vptq/term_vptq.md) | [VPTQ 使用指南](vptq/usage_vptq.md) |
 
 ## 3. 敏感层分析算法
 

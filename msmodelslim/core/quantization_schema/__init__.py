@@ -38,6 +38,7 @@ __all__ = [
     "W8A8MXDynamicPerBlockFakeQuantLinear",
     "W4A4MXDynamicPerBlockFakeQuantLinear",
     "W4A4MXDynamicDualScaleFakeQuantLinear",
+    "W2A8VptqFakeQuantLinear",
     "W4A4MXPRQuantLinear",
     "PRQuantInputWrapper",
     "W4A8MXDynamicPerBlockFakeQuantLinear",
@@ -204,6 +205,7 @@ from .w4a4_mx_dynamic import W4A4MXDynamicPerBlockFakeQuantLinear
 from .w4a4_mx_dynamic_dualscale import W4A4MXDynamicDualScaleFakeQuantLinear
 from .prquant import PRQuantInputWrapper, W4A4MXPRQuantLinear
 from .w4a8_dynamic import W4A8DynamicFakeQuantLinear
+from .w2a8_vptq import W2A8VptqFakeQuantLinear
 from .w4a8_mx_dynamic import (
     PackedW4A8MXDynamicPerBlockFakeQuantLinear,
     W4A8MXDynamicPerBlockFakeQuantLinear,

@@ -84,6 +84,7 @@ class AutoSaverProcessor(AutoSessionProcessor):
             qir.W4A4DynamicPerChannelFakeQuantLinear: self.on_w4a4_dynamic_per_channel,
             qir.W4A4DynamicPerGroupFakeQuantLinear: self.on_w4a4_dynamic_per_group,
             qir.W8A8MXDynamicPerBlockFakeQuantLinear: self.on_w8a8_mx_dynamic_per_block,
+            qir.W2A8VptqFakeQuantLinear: self.on_w2a8_vptq,
             qir.W4A8HiFxMXDynamicPerBlockFakeQuantLinear: self.on_w4a8_hif4_mxfp8_dynamic_per_block,
             qir.W4A4Hif4DynamicPerBlockFakeQuantLinear: self.on_w4a4_hif4_dynamic_per_block,
             qir.W4A8MXDynamicPerBlockFakeQuantLinear: self.on_w4a8_mx_dynamic_per_block,
@@ -214,6 +215,9 @@ class AutoSaverProcessor(AutoSessionProcessor):
         raise NotImplementedError(
             f"You should implement the on_w8a8_mx_dynamic_per_block method for {self.__class__.__name__}"
         )
+
+    def on_w2a8_vptq(self, prefix: str, module: qir.W2A8VptqFakeQuantLinear):
+        raise NotImplementedError(f"You should implement the on_w2a8_vptq method for {self.__class__.__name__}")
 
     def on_w4a8_mx_dynamic_per_block(self, prefix: str, module: qir.W4A8MXDynamicPerBlockFakeQuantLinear):
         raise NotImplementedError(

@@ -95,6 +95,7 @@
 | `SVDResidualProcessorConfig` | `svd_res` | SVD 残差（低秩补偿）处理器配置。 | 《[svd_res 配置说明](../processor/svd_res.md)》 |
 | `TrainableLinearQuantProcessorConfig` | `trainable_linear_quant` | 可训练线性量化（TLQ）处理器配置。 | 《[trainable_linear_quant 配置说明](../processor/trainable_linear_quant.md)》 |
 | `UnaryAnalysisProcessorConfig` | `unary_analysis` | 一元（无量化）敏感度分析处理器配置。 | 《[unary_analysis 配置说明](../processor/unary_analysis.md)》 |
+| `VptqProcessorConfig` | `vptq` | VPTQ 处理器配置：只暴露模块选择（include / exclude）。 | 《[vptq 配置说明](../processor/vptq.md)》 |
 
 <h4 id="2-2-3-quantformatconfig">2.2.3 《<a href="../format/ascendv1_saver.md">QuantFormatConfig</a>》</h4>
 

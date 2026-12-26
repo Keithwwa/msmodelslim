@@ -38,9 +38,10 @@ if _v0_root.is_dir():
 __all__ = ['set_logger_level', 'logger']
 
 from msmodelslim.utils.logging import logger, set_logger_level  # noqa: E402
-from msmodelslim.utils.patch import patch_torch, patch_pydantic  # noqa: E402
+from msmodelslim.utils.patch import patch_torch, patch_pydantic, patch_safetensors  # noqa: E402
 
 patch_torch()
+patch_safetensors()
 patch_pydantic()
 
 OLD_PACKAGE_NAME = 'modelslim'

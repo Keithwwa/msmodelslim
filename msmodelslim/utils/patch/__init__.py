@@ -20,6 +20,7 @@ See the Mulan PSL v2 for more details.
 """
 
 from .pydantic import patch_pydantic
+from .safetensors import patch_safetensors
 from .torch import patch_torch
 
-__all__ = ['patch_pydantic', 'patch_torch']
+__all__ = ['patch_pydantic', 'patch_safetensors', 'patch_torch']

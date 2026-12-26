@@ -61,6 +61,8 @@ __all__ = [
     "AWQProcessor",
     'SVDResidualProcessorConfig',
     'SVDResidualProcessor',
+    "VptqProcessor",
+    "VptqProcessorConfig",
     "PRQuantProcessorConfig",
     "PRQuantProcessor",
 ]
@@ -101,5 +103,6 @@ from .sparse.float_sparse import FloatSparseProcessorConfig, FloatSparseProcesso
 from .flat_quant import FlatQuantProcessorConfig, FlatQuantProcessor
 from .anti_outlier import AWQProcessor, AWQProcessorConfig
 from .svd_residual import SVDResidualProcessorConfig, SVDResidualProcessor
+from .vptq import VptqProcessor, VptqProcessorConfig
 
 from .prquant import PRQuantProcessorConfig, PRQuantProcessor

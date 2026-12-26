@@ -67,6 +67,7 @@
 | [W4A8 MX 动态量化](linear_layer_quantization/term_w4a8_mx_dynamic.md) | `W4A8MXDynamicPerBlockFakeQuantLinear` | MXFP4 / MXFP8 per-block 动态 |
 | [W4A4 MX 动态量化](linear_layer_quantization/term_w4a4_mx_dynamic.md) | `W4A4MXDynamicPerBlockFakeQuantLinear` | MXFP4 per-block / per-block 动态 |
 | [W4A4 MX 双 Scale 量化](linear_layer_quantization/term_w4a4_mx_dualscale.md) | `W4A4MXDynamicDualScaleFakeQuantLinear` | MXFP4 双 scale / per-block 动态 |
+| [W2A8 量化](linear_layer_quantization/term_w2a8.md) | `W2A8VptqFakeQuantLinear` | VPTQ 2bit级码本（约 2.25bpw）/ MXFP8 per-block 动态 |
 | [W8A8 稀疏量化](linear_layer_quantization/term_w8a8_sparse.md) | `W8A8StaticFakeQuantLinear`（导出类型 `W8A8S`） | INT8 只用码本子集；`W8A8SC` 为二次压缩形态 |
 | [浮点稀疏量化](linear_layer_quantization/term_float_sparse.md) | `W16A16sLinear` | 16bit 权重/激活，权重置零稀疏；`W16A16SC` 为二次压缩形态 |
 | [SVDQuant 量化](linear_layer_quantization/term_svdquant.md) | `SVDResidualWrapper`（[`svd_residual.py`](../../../../msmodelslim/core/quantization_schema/svd_residual.py)，配合 linear_quant） | 低秩分解 + 残差低比特量化 |

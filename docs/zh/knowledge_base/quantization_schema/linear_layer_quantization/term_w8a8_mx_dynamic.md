@@ -74,6 +74,7 @@ $$e = \lfloor \log_2(\max_{i \in \mathrm{block}}|x_i|) \rfloor, \qquad q_i = \ma
 - [W8A8 动态量化](term_w8a8_dynamic.md)：对比模式，INT8 整数方案。
 - [W8A8 FP8 动态量化](term_w8a8_fp8_dynamic.md)：对比模式，普通 FP8 每元素缩放方案。
 - [W4A4 MX 动态量化](term_w4a4_mx_dynamic.md)：同类模式，MXFP4 更低比特方案。
+- [W2A8 量化](term_w2a8.md)：对比模式，权重改用 VPTQ 2bit级码本、激活同为 MXFP8 per-block 动态。
 - [线性量化算法](../../quantization_algorithm/linear_quant/term_linear_quant.md)：配套术语，本模式的代码实现。
 
 ---

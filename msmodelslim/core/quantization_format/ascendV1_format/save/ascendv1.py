@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Dict, Any, Optional, List, Literal, Annotated, Callable
 from unittest.mock import patch
 
+import numpy as np
 import torch
 import torch.distributed as dist
 import torch.nn.functional as F
@@ -255,6 +256,27 @@ def add_weight_group_size_fields(group_sizes: Dict[str, int], description: Dict[
     return ordered
 
 
+def _as_e4m3_tensor(codebook: torch.Tensor) -> torch.Tensor:
+    """码本按字节视图转 E4M3（规范要求交付 dtype 为 FP8 E4M3FN）。
+
+    IR 内部以 uint8 保存位码，落盘须用视图而非数值转换，否则会改掉位模式。
+    """
+    if codebook.dtype == torch.float8_e4m3fn:
+        return codebook
+    return codebook.to(torch.uint8).view(torch.float8_e4m3fn)
+
+
+def _w2a8_out_dim_scale(scale: torch.Tensor) -> torch.Tensor:
+    """W2A8 行尺度 -> U64：低 32 位存 FP32 位模式，低 13 位清零，高 32 位为 0。
+
+    规范要求该 FP32 位模式的低 13 位为零（等效 10 位尾数），推理侧会直接校验并
+    拒绝不符合的权重，因此这里显式截断而不是依赖下游。
+    """
+    bits = scale.detach().reshape(-1).to(torch.float32).cpu().numpy()
+    bits = bits.view(np.uint32) & np.uint32(0xFFFFE000)
+    return torch.from_numpy(bits.astype(np.uint64))
+
+
 @QABCRegistry.register(dispatch_key=AscendV1Config, abc_class=AutoSessionProcessor)
 @logger_setter(prefix='msmodelslim.saver.ascend_v1')  # 4-level: msmodelslim.app.quant.llm_quant
 class AscendV1Saver(AutoSaverProcessor):
@@ -284,6 +306,7 @@ class AscendV1Saver(AutoSaverProcessor):
         'W4A4_MXFP4_SVD',
         'W4A4_HIFP4',
         'W4A4_MXFP4_PRQUANT',
+        'W2A8',  # 2bit 码本权重（VPTQ），最低比特 → 最高优先级
     ]
 
     def __init__(self, model: nn.Module, config: AscendV1Config, adapter: object, **kwargs: Dict[str, Any]):
@@ -712,6 +735,38 @@ class AscendV1Saver(AutoSaverProcessor):
             )
             if module.bias is not None:
                 self.write_tensor(prefix + ".bias", "FLOAT", module.bias.to(torch.float32))
+
+    def on_w2a8_vptq(self, prefix: str, module: qir.W2A8VptqFakeQuantLinear):
+        """W2A8：VPTQ 2bit 码本权重落盘。
+
+        desc 协议（每个被量化的 Linear 写 3 个 weight 相关键，bias 单独标 FLOAT）：
+            {prefix}.packed_indices  uint8   [O//tile_out, I//16, 16, n_b]   4bit 码字索引，2 个/字节
+                                             （默认 32×32: [O//32, I//16, 16, 8]；n_b = tile_out//(2V)）
+            {prefix}.codebooks       F8_E4M3 [O//tile_out, I//tile_in, K, V] E4M3 位码（tile 共享码本）
+                                             （默认 32×32: [O//32, I//32, K, V]）
+            {prefix}.out_dim_scale   uint64  [O]                             行尺度 s_v
+        重建：W[o, i] = out_dim_scale[o] * codebook[i//tile_in, o//tile_out][k(o,i), v]
+              其中 k 取自 packed_indices，v = o % V，V 固定为 2。
+        码本与索引的 tile 口径可在加载侧由形状推断：
+            tile_in = I // nt, tile_out = O // Tb, K = codebook.shape[-2]（tile_out 自适应到 16/8/4 时同样成立）。
+
+        AscendV1 描述里没有 perm 字段，索引/码本按当前列序直接落盘，
+        加载侧按恒等置换还原（量化侧默认 output.perm: identity）。
+
+        激活口径固定为 ``mxfp8/per_block``，不落盘：描述文件里没有承载激活 scheme
+        的字段，``W2A8`` 这个 label 对应的部署语义只有一种。
+
+        注：这里**不写** group_size。码本的 tile 口径由 packed_indices/codebooks
+        的形状推断，无需落字段。
+        """
+        self.update_quant_type("W2A8")
+
+        with torch.device(module.weight_index.device):
+            self.write_tensor(prefix + ".packed_indices", "W2A8", module.weight_index.data.cpu())
+            self.write_tensor(prefix + ".codebooks", "W2A8", _as_e4m3_tensor(module.weight_codebook.data.cpu()))
+            self.write_tensor(prefix + ".out_dim_scale", "W2A8", _w2a8_out_dim_scale(module.weight_scale.data))
+            if module.bias is not None:
+                self.write_tensor(prefix + ".bias", "FLOAT", module.bias.data.to(torch.float32).cpu())
 
     def on_packed_w4a8_mx_dynamic_per_block(self, prefix: str, module: qir.PackedW4A8MXDynamicPerBlockFakeQuantLinear):
         """已打包字节按 checkpoint 叶子名落盘，描述符为 W4A8_MXFP。"""

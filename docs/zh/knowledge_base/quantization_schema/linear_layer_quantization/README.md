@@ -65,6 +65,7 @@ $$Y = X \cdot W + b$$
 | [W4A4 动态量化](term_w4a4_dynamic.md) | 高 | 最高 | 双 4bit，精度损失高，访存收益最大 |
 | [W4A4 MX 动态量化](term_w4a4_mx_dynamic.md) | 高 | 最高 | W4A4 类，双 4bit MX |
 | [W4A4 MX 双 Scale 量化](term_w4a4_mx_dualscale.md) | 高 | 高 | 仍属 W4A4 类；双层 scale 只减轻损失，不改变档位 |
+| [W2A8 量化](term_w2a8.md) | 高 | 最高 | 权重 VPTQ 2bit级码本（约 2.25bpw）、激活 MXFP8 per-block 动态，压缩比最高，依赖校准与专用解码 |
 
 > 注：表中“性能”特指量化后的权重/激活访存与计算收益；实际损失与收益取决于目标硬件算子支持与模型分布，详见各模式词条与[模式索引](../README.md#modes)。
 
@@ -89,6 +90,7 @@ $$Y = X \cdot W + b$$
 | [W4A8 MX 动态量化](term_w4a8_mx_dynamic.md) | 权重 MXFP4、激活 MXFP8 per-block 动态 |
 | [W4A4 MX 动态量化](term_w4a4_mx_dynamic.md) | 权重与激活均 MXFP4 per-block 动态 |
 | [W4A4 MX 双 Scale 量化](term_w4a4_mx_dualscale.md) | MXFP4 双 scale、per-block 动态 |
+| [W2A8 量化](term_w2a8.md) | 权重 VPTQ 2bit级码本、激活 MXFP8 per-block 动态 |
 | [W8A8 稀疏量化](term_w8a8_sparse.md) | INT8 只用码本子集，再经 `W8A8SC` 二次压缩，压缩率高于 W8A8 |
 | [浮点稀疏量化](term_float_sparse.md) | 16bit 权重/激活，权重置零稀疏；`W16A16SC` 为二次压缩形态 |
 | [SVDQuant 量化](term_svdquant.md) | 低秩分解 + 残差低比特量化，配合线性层量化使用 |
